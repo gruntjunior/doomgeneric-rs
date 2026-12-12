@@ -58,15 +58,14 @@ pub trait Platform {
     fn snd_init(&mut self, use_sfx_prefix: bool) -> bool;
     /// `Snd_Shutdown`.
     fn snd_shutdown(&mut self);
-    /// `Snd_GetSfxLumpNum`: lump number for a sfx name (`ds`-prefixed or not).
-    fn snd_get_sfx_lump_num(&mut self, sfx_name: &str, prefix: bool) -> i32;
     /// `Snd_Update`.
     fn snd_update(&mut self);
     /// `Snd_UpdateSoundParams`.
     fn snd_update_sound_params(&mut self, channel: i32, vol: i32, sep: i32);
-    /// `Snd_StartSound`: returns the channel it settled on.
-    /// `lumpnum` lets the runner compute the DMX duration like the harness.
-    fn snd_start_sound(&mut self, sfx_name: &str, lumpnum: i32, channel: i32, vol: i32, sep: i32) -> i32;
+    /// `Snd_StartSound`: returns the channel it settled on. `duration_ms` is
+    /// the DMX length the harness computes from the lump's header, so the
+    /// runner can expire the channel on the same clock.
+    fn snd_start_sound(&mut self, sfx_name: &str, duration_ms: i64, channel: i32, vol: i32, sep: i32) -> i32;
     /// `Snd_StopSound`.
     fn snd_stop_sound(&mut self, channel: i32);
     /// `Snd_SoundIsPlaying`.

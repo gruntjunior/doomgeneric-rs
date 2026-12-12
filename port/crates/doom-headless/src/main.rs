@@ -9,7 +9,9 @@
 //! Exit code 3 means "this mode is not implemented yet".
 #![forbid(unsafe_code)]
 
+use std::cell::RefCell;
 use std::process::ExitCode;
+use std::rc::Rc;
 
 fn main() -> ExitCode {
     debug_assert_eq!(doom::RESX * doom::RESY, 256_000);
@@ -55,6 +57,17 @@ fn strtoll(t: &str) -> i64 {
     }
     let v = if neg { -v } else { v };
     v.clamp(i64::MIN as i128, i64::MAX as i128) as i64
+}
+
+/// `strtol(t, NULL, 0)` truncated to `u32`: the case file's key code is
+/// written `0x%02x` by gen.py, so base 0 is required.
+fn strtol_base0(t: &str) -> Option<u32> {
+    let v = strtoll(t);
+    if v < 0 || v > u32::MAX as i64 {
+        None
+    } else {
+        Some(v as u32)
+    }
 }
 
 fn math_mode(case: &str, out: &str) -> ExitCode {
@@ -303,7 +316,8 @@ fn parse_run_case(text: &str) -> RunCase {
                     "up" => false,
                     _ => panic!("key direction"),
                 };
-                let code: u32 = it.next().expect("key code").parse().expect("key code");
+                // strtol(code, NULL, 0): base 0, so "0x7f" is hex.
+                let code: u32 = strtol_base0(it.next().expect("key code")).expect("key code");
                 case.keys.push((frame, pressed, code as u8));
             }
             "save" => {
@@ -415,22 +429,19 @@ impl Platform for TracePlatform {
 
     fn snd_shutdown(&mut self) {}
 
-    fn snd_get_sfx_lump_num(&mut self, _sfx_name: &str, _prefix: bool) -> i32 {
-        // Sfx lump lookup needs the Engine's Wads; no sfx is ever started on
-        // the title path. Wire when a level-play task needs it.
-        -1
-    }
-
     fn snd_update(&mut self) {}
 
     fn snd_update_sound_params(&mut self, channel: i32, vol: i32, sep: i32) {
         self.line(format!("A {} param {} {} {}\n", self.frame, channel, vol, sep));
     }
 
-    fn snd_start_sound(&mut self, sfx_name: &str, _lumpnum: i32, channel: i32, vol: i32, sep: i32) -> i32 {
-        // Snd_StartSound: the start line; the channel settles immediately.
+    fn snd_start_sound(&mut self, sfx_name: &str, duration_ms: i64, channel: i32, vol: i32, sep: i32) -> i32 {
+        // Snd_StartSound: the start line, then the channel expires on the
+        // same clock the harness uses (clock_ms + the DMX duration).
         self.line(format!("A {} start {} {} {} {}\n", self.frame, sfx_name, channel, vol, sep));
-        self.channel_end[channel as usize] = self.frame + 1;
+        if channel >= 0 && channel < 16 {
+            self.channel_end[channel as usize] = self.clock_ms as i64 + duration_ms;
+        }
         channel
     }
 
@@ -440,7 +451,10 @@ impl Platform for TracePlatform {
     }
 
     fn snd_sound_is_playing(&mut self, channel: i32) -> bool {
-        self.frame < self.channel_end[channel as usize]
+        if channel < 0 || channel >= 16 {
+            return false;
+        }
+        (self.clock_ms as i64) < self.channel_end[channel as usize]
     }
 
     fn snd_cache_sounds(&mut self, _num_sounds: i32) {}
@@ -496,6 +510,88 @@ impl Platform for TracePlatform {
     }
 
     fn music_poll(&mut self) {}
+}
+
+
+/// The engine owns its platform as `Box<dyn Platform>`, which hides the
+/// concrete type; `run_mode` still needs the trace file, the frame counter
+/// and the draw index. This handle shares one [`TracePlatform`] between the
+/// two by reference counting, and forwards every [`Platform`] call.
+struct Shared(Rc<RefCell<TracePlatform>>);
+
+impl Platform for Shared {
+    fn draw_frame(&mut self, pixels: &[u32]) {
+        self.0.borrow_mut().draw_frame(pixels)
+    }
+    fn sleep_ms(&mut self, ms: u32) {
+        self.0.borrow_mut().sleep_ms(ms)
+    }
+    fn ticks_ms(&mut self) -> u32 {
+        self.0.borrow_mut().ticks_ms()
+    }
+    fn get_key(&mut self) -> Option<(bool, u8)> {
+        self.0.borrow_mut().get_key()
+    }
+    fn set_window_title(&mut self, title: &str) {
+        self.0.borrow_mut().set_window_title(title)
+    }
+    fn snd_init(&mut self, use_sfx_prefix: bool) -> bool {
+        self.0.borrow_mut().snd_init(use_sfx_prefix)
+    }
+    fn snd_shutdown(&mut self) {
+        self.0.borrow_mut().snd_shutdown()
+    }
+    fn snd_update(&mut self) {
+        self.0.borrow_mut().snd_update()
+    }
+    fn snd_update_sound_params(&mut self, channel: i32, vol: i32, sep: i32) {
+        self.0.borrow_mut().snd_update_sound_params(channel, vol, sep)
+    }
+    fn snd_start_sound(&mut self, sfx_name: &str, duration_ms: i64, channel: i32, vol: i32, sep: i32) -> i32 {
+        self.0.borrow_mut().snd_start_sound(sfx_name, duration_ms, channel, vol, sep)
+    }
+    fn snd_stop_sound(&mut self, channel: i32) {
+        self.0.borrow_mut().snd_stop_sound(channel)
+    }
+    fn snd_sound_is_playing(&mut self, channel: i32) -> bool {
+        self.0.borrow_mut().snd_sound_is_playing(channel)
+    }
+    fn snd_cache_sounds(&mut self, num_sounds: i32) {
+        self.0.borrow_mut().snd_cache_sounds(num_sounds)
+    }
+    fn music_init(&mut self) {
+        self.0.borrow_mut().music_init()
+    }
+    fn music_shutdown(&mut self) {
+        self.0.borrow_mut().music_shutdown()
+    }
+    fn music_set_volume(&mut self, volume: i32) {
+        self.0.borrow_mut().music_set_volume(volume)
+    }
+    fn music_pause(&mut self) {
+        self.0.borrow_mut().music_pause()
+    }
+    fn music_resume(&mut self) {
+        self.0.borrow_mut().music_resume()
+    }
+    fn music_register_song(&mut self, data: &[u8]) -> usize {
+        self.0.borrow_mut().music_register_song(data)
+    }
+    fn music_unregister_song(&mut self, handle: usize) {
+        self.0.borrow_mut().music_unregister_song(handle)
+    }
+    fn music_play_song(&mut self, handle: usize, looping: bool) {
+        self.0.borrow_mut().music_play_song(handle, looping)
+    }
+    fn music_stop_song(&mut self) {
+        self.0.borrow_mut().music_stop_song()
+    }
+    fn music_is_playing(&mut self) -> bool {
+        self.0.borrow_mut().music_is_playing()
+    }
+    fn music_poll(&mut self) {
+        self.0.borrow_mut().music_poll()
+    }
 }
 
 /// The harness's `state_hash`, field for field (harness.c:380). The player
@@ -587,7 +683,7 @@ fn state_hash(engine: &Engine) -> u64 {
 
 /// `finish` (harness.c): the E line, then the workdir's files as G lines
 /// (recursive, names sorted by strcmp within each directory), then close.
-fn finish(plat: &mut TracePlatform, engine: &Engine, workdir: &str) {
+fn finish(plat: &mut TracePlatform, workdir: &str) {
     // demorecording would write the demo file; never set at the title.
     plat.line(format!("E {}\n", plat.frame));
     list_files(plat, workdir, "");
@@ -654,35 +750,45 @@ fn run_mode(case_path: &str, out_path: &str, workdir: &str) -> ExitCode {
     let mut argv = vec!["doom".to_string(), "-iwad".to_string(), iwad_path];
     argv.extend(case.args.iter().cloned());
 
-    let mut plat = TracePlatform::new(out, case.keys.clone());
     let mut engine = Engine::new(argv);
+    // The engine owns the platform: every DG_*/Snd_*/Mus_* call it makes
+    // goes through it, including the ones from level-play code that has no
+    // platform parameter of its own. `Shared` keeps a handle on the same
+    // object so the runner can still drive the frame counter and write the
+    // S/E lines.
+    let plat = Rc::new(RefCell::new(TracePlatform::new(out, case.keys.clone())));
+    engine.attach_platform(Box::new(Shared(plat.clone())));
 
     // Frame 0: the case's actions run before the engine exists (the harness
     // runs them against a zeroed engine too); save/load/exitlevel are
     // level-play operations the title cases never carry.
-    run_actions(&mut plat, &engine, &case.actions, 0);
+    run_actions(&mut engine, &case.actions, 0);
 
     // doomgeneric_Create → D_DoomMain (through frame 0's Tick).
-    engine.doom_main(&mut plat);
-    plat.line(format!("S 0 {:016x}\n", state_hash(&engine)));
+    engine.doom_main();
+    plat.borrow_mut().line(format!("S 0 {:016x}\n", state_hash(&engine)));
 
     // Frames 1..N.
     for frame in 1..=case.frames {
-        plat.frame = frame;
-        plat.draw_index = 0;
-        run_actions(&mut plat, &engine, &case.actions, frame);
-        engine.doomgeneric_tick(&mut plat);
-        plat.line(format!("S {} {:016x}\n", frame, state_hash(&engine)));
+        {
+            let p = &mut *plat.borrow_mut();
+            p.frame = frame;
+            p.draw_index = 0;
+        }
+        run_actions(&mut engine, &case.actions, frame);
+        engine.doomgeneric_tick();
+        let h = state_hash(&engine);
+        plat.borrow_mut().line(format!("S {frame} {h:016x}\n"));
     }
 
-    finish(&mut plat, &engine, ".");
+    finish(&mut plat.borrow_mut(), ".");
     ExitCode::from(0)
 }
 
 /// `run_actions` (harness.c): the case's save/load/exitlevel directives for
 /// the current frame. None of them is a title-screen operation; exitlevel
 /// only fires in GS_LEVEL, which the title screen never reaches.
-fn run_actions(_plat: &mut TracePlatform, engine: &Engine, actions: &[(i64, i32, i64, String)], frame: i64) {
+fn run_actions(engine: &mut Engine, actions: &[(i64, i32, i64, String)], frame: i64) {
     for (aframe, kind, slot, desc) in actions {
         if *aframe != frame {
             continue;

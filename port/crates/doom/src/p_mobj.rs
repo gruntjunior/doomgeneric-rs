@@ -366,7 +366,7 @@ impl Engine {
                 if let Some(p) = self.thinkers[i].player {
                     if self.thinkers[i].momz < -GRAVITY * 8 {
                         self.players[p as usize].deltaviewheight = self.thinkers[i].momz >> 3;
-                        self.s_start_sound(p as i32, info::sfx_oof);
+                        self.s_start_sound(i as i32, info::sfx_oof);
                     }
                 }
                 self.thinkers[i].momz = 0;
@@ -415,7 +415,7 @@ impl Engine {
         self.thinkers[i].flags &= !MF_MISSILE;
         let deathsound = MOBJINFO[self.thinkers[i].type_ as usize].deathsound;
         if deathsound != 0 {
-            self.s_start_sound(-1, deathsound);
+            self.s_start_sound(i as i32, deathsound);
         }
     }
 
@@ -475,7 +475,7 @@ impl Engine {
         let th = self.p_spawn_mobj(self.thinkers[si].x, self.thinkers[si].y, z, type_);
         let info = &MOBJINFO[type_ as usize];
         if info.seesound != 0 {
-            self.s_start_sound(si as i32, info.seesound);
+            self.s_start_sound(th as i32, info.seesound);
         }
         self.thinkers[th as usize].target = Some(source);
         let mut an = point_to_angle2(
@@ -519,7 +519,7 @@ impl Engine {
         let th = self.p_spawn_mobj(self.thinkers[si].x, self.thinkers[si].y, z, type_);
         let info = &MOBJINFO[type_ as usize];
         if info.seesound != 0 {
-            self.s_start_sound(si as i32, info.seesound);
+            self.s_start_sound(th as i32, info.seesound);
         }
         self.thinkers[th as usize].target = Some(source);
         self.thinkers[th as usize].angle = angle;
@@ -543,13 +543,13 @@ impl Engine {
         } else {
             ONFLOORZ
         };
-        let _ = self.p_spawn_mobj(
+        let fog = self.p_spawn_mobj(
             self.thinkers[mobj as usize].x,
             self.thinkers[mobj as usize].y,
             old_z,
             MT_TFOG,
         );
-        self.s_start_sound(-1, info::sfx_telept);
+        self.s_start_sound(fog as i32, info::sfx_telept);
         let z = if self.thinkers[mobj as usize].flags & MF_SPAWNCEILING != 0 {
             ONCEILINGZ
         } else {
@@ -582,8 +582,8 @@ impl Engine {
         let sp = self.itemrespawnque[self.iquetail as usize];
         let x = sp[0] << 16;
         let y = sp[1] << 16;
-        let _ = self.p_spawn_mobj(x, y, ONFLOORZ, MT_IFOG);
-        self.s_start_sound(-1, info::sfx_itmbk);
+        let fog = self.p_spawn_mobj(x, y, ONFLOORZ, MT_IFOG);
+        self.s_start_sound(fog as i32, info::sfx_itmbk);
         let mut type_: u16 = 0;
         for (idx, mi) in MOBJINFO.iter().enumerate() {
             if mi.doomednum == sp[3] {

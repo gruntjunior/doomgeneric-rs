@@ -7,7 +7,6 @@
 //! observe is implemented exactly as the C does.
 
 use crate::engine::Engine;
-use crate::Platform;
 
 pub const MAXPLAYERS: usize = 4;
 pub const NET_MAXPLAYERS: usize = 8; // net_defs.h:37
@@ -223,7 +222,7 @@ impl Engine {
     /// `G_Ticker` (g_game.c:854). Title path: `playeringame[0]` copies the
     /// zeroed netcmd into the player, no action fires, and
     /// `GS_DEMOSCREEN` runs `D_PageTicker`.
-    pub fn g_ticker(&mut self, plat: &mut dyn Platform) {
+    pub fn g_ticker(&mut self) {
         for i in 0..MAXPLAYERS {
             if self.playeringame[i] && self.players[i].playerstate == PST_REBORN {
                 // G_DoReborn is level play; a reborn player at the title
@@ -266,9 +265,9 @@ impl Engine {
                     BTS_PAUSE => {
                         self.paused = !self.paused;
                         if self.paused {
-                            self.s_pause_sound(plat);
+                            self.s_pause_sound();
                         } else {
-                            self.s_resume_sound(plat);
+                            self.s_resume_sound();
                         }
                     }
                     BTS_SAVEGAME => {
@@ -301,6 +300,43 @@ impl Engine {
         }
     }
 
+    /// `G_ScreenShot` (g_game.c:1296): the flag is what the loop acts on.
+    pub fn g_screen_shot(&mut self) {
+        self.gameaction = GA_SCREENSHOT;
+    }
+
+    /// `G_LoadGame` (g_game.c:1539): the title path only sets the flag.
+    pub fn g_load_game(&mut self, name: &str) {
+        let bytes = name.as_bytes();
+        self.savename = bytes.to_vec();
+        self.savename.push(0);
+        self.gameaction = GA_LOADGAME;
+    }
+
+    /// `G_SaveGame` (g_game.c:1601).
+    pub fn g_save_game(&mut self, slot: i32, desc: &[u8]) {
+        self.savegameslot = slot;
+        let mut d = [0u8; 32];
+        let n = desc.len().min(31);
+        d[..n].copy_from_slice(&desc[..n]);
+        self.savedescription = d;
+        self.gameaction = GA_SAVEGAME;
+    }
+
+    /// `G_DeferedInitNew` (g_game.c:1698).
+    pub fn g_defered_init_new(&mut self, skill: i32, episode: i32, map: i32) {
+        self.d_skill = skill;
+        self.d_episode = episode;
+        self.d_map = map;
+        self.gameaction = GA_NEWGAME;
+    }
+
+    /// `P_SaveGameFile` (p_saveg.c:61): `savedir/doomsav<slot>.dsg`.
+    pub fn p_save_game_file(&self, slot: i32) -> String {
+        let dir = crate::menu::c_str(&self.savegamedir);
+        format!("{}doomsav{}.dsg", dir, slot)
+    }
+
     /// `G_BuildTiccmd` (g_game.c:322), title path: the command starts zeroed
     /// (memset by `BuildNewTic`), gets the consistancy byte, and the key /
     /// mouse / joystick sections all read false so nothing else is set.
@@ -314,9 +350,7 @@ impl Engine {
         cmd.chatchar = self.hu_dequeue_chat_char();
     }
 
-    /// `G_Responder` (g_game.c:~740). At the title screen no events exist, so
-    /// this is only reached if a key arrives — which the title cases never
-    /// inject. The menu-popup branch is marked for the menu task.
+    /// `G_Responder` (g_game.c:~740).
     pub fn g_responder(&mut self, ev: &Event) -> bool {
         // F_Responder / HU_Responder / ST_Responder / AM_Responder: all
         // return false outside their modes (finale text, chat, automap).
@@ -324,15 +358,14 @@ impl Engine {
             && !self.singledemo
             && (self.demoplayback || self.gamestate == GS_DEMOSCREEN)
         {
-            match ev.typ {
-                EV_KEYDOWN | EV_MOUSE | EV_JOYSTICK => {
-                    // M_StartControlPanel opens the menu — unimplemented;
-                    // that is the menu task's engine.
-                    self.i_error("G_Responder: M_StartControlPanel unimplemented (menu)");
-                }
-                _ => {}
+            let opens = ev.typ == EV_KEYDOWN
+                || (ev.typ == EV_MOUSE && ev.data1 != 0)
+                || (ev.typ == EV_JOYSTICK && ev.data1 != 0);
+            if opens {
+                self.m_start_control_panel();
+                return true;
             }
-            return true;
+            return false;
         }
         match ev.typ {
             EV_KEYDOWN => {

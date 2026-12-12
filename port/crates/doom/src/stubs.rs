@@ -9,7 +9,6 @@
 //! "unimplemented on purpose" from "wrong".
 
 use crate::engine::Engine;
-use crate::game::*;
 use crate::Platform;
 
 /// `I_Error` (i_system.c): print to stderr, run the exit functions registered
@@ -37,6 +36,25 @@ impl Engine {
     /// Method form of [`i_error`] (the C calls it as a plain function).
     pub fn i_error(&self, msg: &str) -> ! {
         i_error(msg)
+    }
+
+    /// `I_Quit` (i_system.c:246): runs the exit functions, then — with
+    /// `ORIGCODE` undefined (config.h:97) — returns. The registered exit
+    /// functions (`M_SaveDefaults`, `S_Shutdown`) are no-ops in the port, so
+    /// this is silent and the game keeps running, exactly as in the C.
+    pub fn i_quit(&mut self) {}
+
+    /// `I_WaitVBL` (i_timer.c:84): the body is commented out in
+    /// doomgeneric, so it is a no-op.
+    pub fn i_wait_vbl(&mut self, _count: i32) {}
+
+    /// `I_SetPalette` (i_video.c:388): recompute the gamma-corrected palette
+    /// from the given lump. M_Responder's gamma toggle passes PLAYPAL.
+    pub fn i_set_palette(&mut self) {
+        let lump = self.wads.cache_lump_name(PLAYPAL.as_bytes(), crate::w_wad::PU_CACHE);
+        let len = self.wads.lump_length(lump);
+        let palette = self.wads.lump_data(lump)[..len.max(0) as usize].to_vec();
+        self.video.set_palette(&palette);
     }
 
     // ---- i_system.c / m_misc.c: banners and config (all silent) ----
@@ -113,7 +131,8 @@ impl Engine {
     }
 
     /// `I_SetWindowTitle` (i_video.c → `DG_SetWindowTitle`): the **T** line.
-    pub fn i_set_window_title(&mut self, title: &str, plat: &mut dyn Platform) {
+    pub fn i_set_window_title(&mut self, title: &str) {
+        let plat = crate::plat!(self);
         plat.set_window_title(title);
     }
 
@@ -144,12 +163,6 @@ impl Engine {
     /// screen's thinker list and `numsectors` stay empty/zero, which the
     /// state hash confirms (S(0) has none).
     pub fn p_init(&mut self) {}
-
-    /// `S_StartSound` (s_sound.c): play `sfx` on behalf of `player`. The
-    /// port's only caller is HU_Ticker's netgame chat branch — netgame is
-    /// false at the title screen, and sound events are not in the trace —
-    /// so the channel bookkeeping (the sound task's) is stubbed silent.
-    pub fn s_start_sound(&mut self, _player: i32, _sfx: i32) {}
 
     /// `ST_Init` (st_stuff.c): the status-bar state; drawn only in
     /// `GS_LEVEL`.

@@ -14,7 +14,7 @@ use crate::hu::Hu;
 use crate::m_random::Random;
 use crate::p_maputl::{DivLine, Intercept};
 use crate::p_setup::Level;
-use crate::sound::{Channel, MusicInfo, NUMMUSIC, SNDDEVICE_SB};
+use crate::sound::{Channel, MusicInfo, NUMMUSIC, NUMSFX, SNDDEVICE_SB};
 use crate::stubs::*;
 use crate::w_wad::Wads;
 use crate::video::Video;
@@ -23,6 +23,16 @@ use crate::Platform;
 // `Wads` and the sound module call this as a free function (the C's
 // I_Error is one too).
 pub use crate::stubs::i_error;
+
+/// The attached platform, as a `&mut dyn Platform`. A macro rather than a
+/// method so the borrow is of the `plat` field alone: a method taking
+/// `&mut self` would block every other field access in the same expression.
+#[macro_export]
+macro_rules! plat {
+    ($e:expr) => {
+        $e.plat.as_mut().expect("Engine: no platform attached").as_mut()
+    };
+}
 
 /// Every global the title path touches, in one struct. Field comments give
 /// the C declaration they mirror.
@@ -35,6 +45,14 @@ pub struct Engine {
     pub wads: Wads,
     pub video: Video,
     pub random: Random,
+
+    // ---- the machine ----
+    /// The platform the engine drives itself through, installed by
+    /// [`Engine::attach_platform`] before `doom_main`. Every `DG_*` /
+    /// `Snd_*` / `Mus_*` call goes through it, so level-play code that has
+    /// no platform parameter of its own (`p_mobj`, `p_map`, `hu`) can still
+    /// reach sound. [`plat!`] is the accessor.
+    pub plat: Option<Box<dyn Platform>>,
 
     // ---- i_timer.c ----
     /// `basetime` — latched by the first I_GetTimeMS.
@@ -154,8 +172,57 @@ pub struct Engine {
     pub quick_save_slot: i32,
     pub inhelpscreens: bool,
     pub message_last_menu_active: bool,
-    /// `screenblocks` (init 11; M_Init reads it).
+    /// `screenblocks` (m_menu.c:78 init 10; M_Init reads it).
     pub screenblocks: i32,
+    /// `currentMenu` — an index into [`Engine::menus`] (the C's pointer).
+    pub current_menu: usize,
+    /// The nine `menu_t` tables. `M_Init` mutates MainDef/EpiDef/NewDef,
+    /// `M_DrawReadThis1` mutates ReadDef1's x/y, and every routine writes
+    /// `lastOn`, so they live here rather than in a const table.
+    pub menus: Vec<crate::menu::MenuDef>,
+    /// `messageRoutine` — the C's `void (*)(int)`.
+    pub message_routine: Option<crate::menu::MessageRoutine>,
+    /// `messageNeedsInput`.
+    pub message_needs_input: bool,
+    /// `saveStringEnter` / `saveSlot` / `saveCharIndex` / `saveOldString`.
+    pub save_string_enter: i32,
+    pub save_slot: i32,
+    pub save_char_index: i32,
+    pub save_old_string: [u8; crate::menu::SAVESTRINGSIZE],
+    /// `savegamestrings[10][SAVESTRINGSIZE]`.
+    pub savegamestrings: Vec<[u8; crate::menu::SAVESTRINGSIZE]>,
+    /// `epi` (M_Episode's episode index).
+    pub epi: i32,
+    /// `usegamma` (M_Responder's gamma toggle).
+    pub usegamma: i32,
+    /// `mouseSensitivity` (init 5, m_controls.c).
+    pub mouse_sensitivity: i32,
+    /// `detailLevel` (init 0).
+    pub detail_level: i32,
+    /// `devparm` (W_ParseCommandLine sets it from -devparm).
+    pub devparm: bool,
+    /// `vanilla_keyboard_mapping` (init true).
+    pub vanilla_keyboard_mapping: bool,
+    /// `endstring[160]` / `tempstring[80]`.
+    pub endstring: Vec<u8>,
+    pub tempstring: Vec<u8>,
+    /// `d_skill` / `d_episode` / `d_map` (G_DeferedInitNew).
+    pub d_skill: i32,
+    pub d_episode: i32,
+    pub d_map: i32,
+    /// `savename[256]` (G_LoadGame's destination).
+    pub savename: Vec<u8>,
+    /// `savegamedir` (d_main.c; M_GetSaveGameDir's result).
+    pub savegamedir: Vec<u8>,
+    /// M_Responder's statics: `joywait`, `mousewait`, `mousey`, `lasty`,
+    /// `mousex`, `lastx`. Prefixed `menu_` because i_input.c already owns
+    /// `mousex`/`mousey`.
+    pub joy_wait: i32,
+    pub mouse_wait: i32,
+    pub menu_mousey: i32,
+    pub lasty: i32,
+    pub menu_mousex: i32,
+    pub lastx: i32,
 
     // ---- s_sound.c / i_sound.c ----
     /// s_sound.c's `sfxVolume` / `musicVolume` globals (init 8) — D_DoomMain
@@ -176,6 +243,12 @@ pub struct Engine {
     pub mus_paused: bool,
     /// `channels[snd_channels]` (Z_Malloc'd in S_Init).
     pub channels: Vec<Channel>,
+    /// `S_sfx[NUMSFX]`'s runtime half (`usefulness`, `lumpnum`); the static
+    /// half is [`S_SFX`](crate::sound::S_SFX).
+    pub s_sfx: Vec<crate::sound::SfxRuntime>,
+    /// `sfx_prefix` — the harness's `Snd_Init` flag, kept so
+    /// `I_GetSfxLumpNum` can build the same lump name.
+    pub sfx_prefix: bool,
     /// `S_music[NUMMUSIC]` (static table; lumpnum/data/handle cache).
     pub s_music: Vec<MusicInfo>,
 
@@ -349,6 +422,7 @@ impl Engine {
             wads: Wads::new(),
             video: Video::new(),
             random: Random::new(),
+            plat: None,
             basetime: 0,
             timer_started: false,
             new_sync: false,
@@ -431,7 +505,35 @@ impl Engine {
             quick_save_slot: 0,
             inhelpscreens: false,
             message_last_menu_active: false,
-            screenblocks: 11,
+            screenblocks: 10,
+            current_menu: 0,
+            menus: Vec::new(),
+            message_routine: None,
+            message_needs_input: false,
+            save_string_enter: 0,
+            save_slot: 0,
+            save_char_index: 0,
+            save_old_string: [0u8; crate::menu::SAVESTRINGSIZE],
+            savegamestrings: vec![[0u8; crate::menu::SAVESTRINGSIZE]; 10],
+            epi: 0,
+            usegamma: 0,
+            mouse_sensitivity: 5,
+            detail_level: 0,
+            devparm: false,
+            vanilla_keyboard_mapping: true,
+            endstring: Vec::new(),
+            tempstring: Vec::new(),
+            d_skill: 0,
+            d_episode: 0,
+            d_map: 0,
+            savename: Vec::new(),
+            savegamedir: Vec::new(),
+            joy_wait: 0,
+            mouse_wait: 0,
+            menu_mousey: 0,
+            lasty: 0,
+            menu_mousex: 0,
+            lastx: 0,
             sfx_volume: 8,
             music_volume: 8,
             snd_sfx_volume: 0,
@@ -442,6 +544,8 @@ impl Engine {
             mus_playing: None,
             mus_paused: false,
             channels: Vec::new(),
+            s_sfx: vec![crate::sound::SfxRuntime::default(); NUMSFX as usize],
+            sfx_prefix: false,
             s_music: vec![MusicInfo::default(); NUMMUSIC as usize],
             gamemode: MODE_INDETERMINED,
             gamemission: MISSION_NONE,
@@ -577,9 +681,15 @@ impl Engine {
         }
     }
 
+    /// Install the platform. Must happen before [`Engine::doom_main`];
+    /// every platform call in the engine goes through [`crate::plat!`].
+    pub fn attach_platform(&mut self, plat: Box<dyn Platform>) {
+        self.plat = Some(plat);
+    }
+
     /// The boot sequence, in the C's order. Every step that is silent at the
     /// title screen is a documented stub in `stubs.rs`.
-    pub fn doom_main(&mut self, plat: &mut dyn Platform) {
+    pub fn doom_main(&mut self) {
         // Z_Init: the zone allocator. The port owns its state directly;
         // there is nothing to initialise.
         self.m_check_parms();
@@ -606,8 +716,8 @@ impl Engine {
         self.i_check_is_screensaver();
         self.i_init_timer();
         self.i_init_joystick();
-        self.i_init_sound(plat);
-        self.i_init_music(plat);
+        self.i_init_sound();
+        self.i_init_music();
         self.d_connect_net_game();
 
         // Parameter parsing: -skill/-episode/-map/-timer/... The title
@@ -620,7 +730,7 @@ impl Engine {
         // S_Init(sfxVolume*8, musicVolume*8) — the globals are 8, 8.
         let sfx = self.sfx_volume * 8;
         let music = self.music_volume * 8;
-        self.s_init(sfx, music, plat);
+        self.s_init(sfx, music);
 
         // D_CheckNetGame: register the loop callbacks (direct calls in the
         // port) and D_StartNetGame.
@@ -634,7 +744,7 @@ impl Engine {
         self.startloadgame = -1;
 
         self.d_start_title();
-        self.d_doom_loop(plat);
+        self.d_doom_loop();
     }
 
     /// D_DoomMain's parameter section (d_main.c:~1500): the level/skill/
@@ -910,7 +1020,7 @@ impl Engine {
     // ---- D_StartTitle / D_DoomLoop / doomgeneric_Tick ----
 
     /// `D_StartTitle` (d_main.c:~640).
-    fn d_start_title(&mut self) {
+    pub fn d_start_title(&mut self) {
         self.gameaction = GA_NOTHING;
         self.demosequence = -1;
         self.d_advance_demo();
@@ -925,12 +1035,12 @@ impl Engine {
     /// forward ~29 ms without a tic), the window title, the graphics init,
     /// the view setup, the loop start — then frame 0's single Tick. The
     /// harness drives every later frame.
-    fn d_doom_loop(&mut self, plat: &mut dyn Platform) {
-        self.try_run_tics(plat);
+    fn d_doom_loop(&mut self) {
+        self.try_run_tics();
 
         // I_SetWindowTitle(gamedescription) — the T line.
         let title = self.gamedescription.clone();
-        self.i_set_window_title(&title, plat);
+        self.i_set_window_title(&title);
 
         self.i_graphic_check_command_line();
         self.i_set_grab_mouse_callback();
@@ -938,22 +1048,22 @@ impl Engine {
         self.i_enable_loading_disk();
         self.v_restore_buffer();
         self.r_execute_set_view_size();
-        self.d_start_game_loop(plat);
+        self.d_start_game_loop();
 
         // The main game loop: the harness calls doomgeneric_Tick per frame.
-        self.doomgeneric_tick(plat);
+        self.doomgeneric_tick();
     }
 
     /// `doomgeneric_Tick` (doomgeneric.c): start the frame, run the tics,
     /// update the sounds, and draw when the screen is visible.
-    pub fn doomgeneric_tick(&mut self, plat: &mut dyn Platform) {
+    pub fn doomgeneric_tick(&mut self) {
         self.i_start_frame();
-        self.try_run_tics(plat);
+        self.try_run_tics();
         // S_UpdateSounds(players[consoleplayer].mo) — the listener mobj is
         // NULL at the title screen; the call is silent.
-        self.s_update_sounds(plat);
+        self.s_update_sounds();
         if self.video.screenvisible {
-            self.d_display(plat);
+            self.d_display();
         }
     }
 
@@ -961,7 +1071,7 @@ impl Engine {
     /// wipegamestate), the page drawer paints TITLEPIC, the palette is set
     /// once (gamestate != oldgamestate), the menu drawer is a no-op, then
     /// NetUpdate and the finished frame (**the V line**).
-    fn d_display(&mut self, plat: &mut dyn Platform) {
+    fn d_display(&mut self) {
         if self.setsizeneeded {
             self.r_execute_set_view_size();
             self.display_oldgamestate = -1;
@@ -1017,12 +1127,12 @@ impl Engine {
 
         // NetUpdate: may build tics (the harness clock only moves in sleeps,
         // so this is usually a no-op inside D_Display).
-        self.net_update(plat);
+        self.net_update();
 
         if !wipe {
             // I_FinishUpdate: scale 2x into the framebuffer and hand it to
             // DG_DrawFrame — the V line.
-            self.video.finish_update(plat);
+            self.video.finish_update(crate::plat!(self));
         }
     }
 
@@ -1046,7 +1156,7 @@ impl Engine {
     /// GS_DEMOSCREEN, TITLEPIC, and the intro music (the SB swap makes it
     /// d_introa) or dm2ttl. Cases 1–6 are demo playback / credit pages —
     /// unreachable within the title category's frame bound, and marked.
-    pub fn d_do_advance_demo(&mut self, plat: &mut dyn Platform) {
+    pub fn d_do_advance_demo(&mut self) {
         self.players[self.consoleplayer as usize].playerstate = PST_LIVE;
         self.advancedemo = false;
         self.usergame = false;
@@ -1069,9 +1179,9 @@ impl Engine {
                 self.gamestate = GS_DEMOSCREEN;
                 self.pagename = TITLEPIC;
                 if self.gamemode == MODE_COMMERCIAL {
-                    self.s_start_music(crate::sound::MUS_DM2TTL, plat);
+                    self.s_start_music(crate::sound::MUS_DM2TTL);
                 } else {
-                    self.s_start_music(crate::sound::MUS_INTRO, plat);
+                    self.s_start_music(crate::sound::MUS_INTRO);
                 }
             }
             1 => self.g_deferred_play_demo("demo1"),
@@ -1086,7 +1196,7 @@ impl Engine {
                 if self.gamemode == MODE_COMMERCIAL {
                     self.pagetic = TICRATE * 11;
                     self.pagename = TITLEPIC;
-                    self.s_start_music(crate::sound::MUS_DM2TTL, plat);
+                    self.s_start_music(crate::sound::MUS_DM2TTL);
                 } else {
                     self.pagetic = 200;
                     if self.gamemode == MODE_RETAIL {

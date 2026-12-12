@@ -956,9 +956,9 @@ impl Engine {
                                     self.hu.message_on = true;
                                     self.hu.message_counter = HU_MSGTIMEOUT;
                                     if self.gamemode == MODE_COMMERCIAL {
-                                        self.s_start_sound(0, SFX_RADIO);
+                                        self.s_start_sound(-1, SFX_RADIO);
                                     } else {
-                                        self.s_start_sound(0, SFX_TINK);
+                                        self.s_start_sound(-1, SFX_TINK);
                                     }
                                 }
                                 self.hu.w_inputbuffer[i].reset();

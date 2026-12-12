@@ -139,10 +139,6 @@ impl Engine {
     /// `setsizeneeded`. The size variables are read by the renderer and by
     /// `HUlib_eraseTextLine` (hu.rs) — both level-play only; the title
     /// screen runs neither.
-    pub fn r_execute_set_view_size(&mut self) {
-        self.setsizeneeded = false;
-    }
-
     /// `P_Init` (p_setup.c): registers the thing/sector function tables and
     /// `R_InitSprites`. It spawns no thinkers and no sectors — the title
     /// screen's thinker list and `numsectors` stay empty/zero, which the
@@ -244,6 +240,10 @@ pub const EXE_CHEX: i32 = 9;
 pub const EXE_HERETIC: i32 = 10;
 pub const EXE_HEXEN: i32 = 11;
 pub const EXE_STRIKE: i32 = 12;
+
+/// `gameversion_t`'s `exe_ultimate` (d_main.h): the mobj-bounce threshold in
+/// `P_ZMovement` (`gameversion >= exe_ultimate`).
+pub const exe_ultimate: i32 = 12;
 
 // d_iwad.h masks
 pub const IWAD_MASK_DOOM: i32 = (1 << MISSION_DOOM)

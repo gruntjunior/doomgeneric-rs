@@ -167,6 +167,35 @@ pub struct Thinker {
     pub movecount: i32,
     pub reactiontime: i32,
     pub threshold: i32,
+    // ---- full mobj_t fields (p_mobj.h); not read by the state hash ----
+    /// `mo->radius` (fixed_t).
+    pub radius: i32,
+    /// `mo->height` (fixed_t).
+    pub height: i32,
+    /// `mo->floorz` (fixed_t).
+    pub floorz: i32,
+    /// `mo->ceilingz` (fixed_t).
+    pub ceilingz: i32,
+    /// `mo->subsector - subsectors` (None = NULL).
+    pub subsector: Option<u32>,
+    /// `mo->validcount`.
+    pub validcount: i32,
+    /// `mo->target - thinkers` (None = NULL).
+    pub target: Option<u32>,
+    /// `mo->player - players` (None = NULL).
+    pub player: Option<u32>,
+    /// `mo->spawnpoint` (a `mapthing_t`: x, y, angle, type, options).
+    pub spawnpoint: [i32; 5],
+    /// `mo->tracer - thinkers` (None = NULL).
+    pub tracer: Option<u32>,
+    /// `mo->snext - thinkers` (sector list; None = NULL).
+    pub snext: Option<u32>,
+    /// `mo->sprev - thinkers` (None = NULL).
+    pub sprev: Option<u32>,
+    /// `mo->bnext - thinkers` (blockmap list; None = NULL).
+    pub bnext: Option<u32>,
+    /// `mo->bprev - thinkers` (None = NULL).
+    pub bprev: Option<u32>,
 }
 
 /// One sector as the state hash reads it. `numsectors` is 0 at the title.
@@ -264,7 +293,7 @@ impl Engine {
 
         self.oldgamestate = self.gamestate;
         match self.gamestate {
-            GS_LEVEL => self.i_error("G_Ticker: P_Ticker unimplemented (level play)"),
+            GS_LEVEL => self.p_ticker(),
             GS_DEMOSCREEN => self.d_page_ticker(),
             GS_INTERMISSION => self.i_error("G_Ticker: WI_Ticker unimplemented"),
             GS_FINALE => self.i_error("G_Ticker: F_Ticker unimplemented"),

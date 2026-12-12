@@ -12,6 +12,8 @@
 use crate::game::*;
 use crate::hu::Hu;
 use crate::m_random::Random;
+use crate::p_maputl::{DivLine, Intercept};
+use crate::p_setup::Level;
 use crate::sound::{Channel, MusicInfo, NUMMUSIC, SNDDEVICE_SB};
 use crate::stubs::*;
 use crate::w_wad::Wads;
@@ -236,6 +238,107 @@ pub struct Engine {
     pub numsectors: i32,
     /// `leveltime` (0 at the title screen — only P_Ticker advances it).
     pub leveltime: i32,
+
+    // ---- p_mobj.c / p_map.c / p_maputl.c / r_main.c (movement + view) ----
+    /// The loaded level (`P_SetupLevel`). `None` at the title screen.
+    pub level: Option<Level>,
+    /// `blocklinks[bmapwidth*bmapheight]`: head of each blockmap cell's thing
+    /// list (index into `thinkers`, -1 = NULL).
+    pub blocklinks: Vec<i32>,
+    /// `sector->thinglist` per sector (index into `thinkers`, -1 = NULL).
+    pub sector_thinglist: Vec<i32>,
+    /// `validcount` (p_maputl.c).
+    pub validcount: i32,
+    /// `onground` (p_user.c).
+    pub onground: bool,
+    /// `intercepts[MAXINTERCEPTS]` (p_maputl.c).
+    pub intercepts: Vec<Intercept>,
+    /// `intercept_p` (p_maputl.c).
+    pub intercept_p: usize,
+    /// `trace` (p_maputl.c's divline_t).
+    pub trace: DivLine,
+    /// `earlyout` (PT_EARLYOUT, p_maputl.c).
+    pub earlyout: bool,
+    /// `opentop`/`openbottom`/`openrange`/`lowfloor` (P_LineOpening).
+    pub opentop: i32,
+    pub openbottom: i32,
+    pub openrange: i32,
+    pub lowfloor: i32,
+    /// P_CheckPosition / P_TryMove scratch (p_map.c).
+    pub tmbbox: [i32; 4],
+    pub tmthing: Option<u32>,
+    pub tmflags: i32,
+    pub tmx: i32,
+    pub tmy: i32,
+    pub floatok: bool,
+    pub tmfloorz: i32,
+    pub tmceilingz: i32,
+    pub tmdropoffz: i32,
+    pub ceilingline: Option<usize>,
+    pub spechit: Vec<usize>,
+    pub numspechit: i32,
+    /// P_SlideMove scratch (p_map.c).
+    pub leadx: i32,
+    pub leady: i32,
+    pub trailx: i32,
+    pub traily: i32,
+    pub bestslidefrac: i32,
+    pub secondslidefrac: i32,
+    pub bestslideline: Option<usize>,
+    pub secondslideline: Option<usize>,
+    pub slidemo: Option<u32>,
+    pub tmxmove: i32,
+    pub tmymove: i32,
+    /// P_AimLineAttack / P_LineAttack scratch (p_map.c).
+    pub linetarget: Option<u32>,
+    pub shootthing: Option<u32>,
+    pub shootz: i32,
+    pub la_damage: i32,
+    pub attackrange: i32,
+    pub aimslope: i32,
+    pub topslope: i32,
+    pub bottomslope: i32,
+    /// P_UseLines (p_map.c).
+    pub usething: Option<u32>,
+    /// P_RadiusAttack (p_map.c).
+    pub bombspot: Option<u32>,
+    pub bombsource: Option<u32>,
+    pub bombdamage: i32,
+    /// P_ChangeSector (p_map.c).
+    pub crushchange: bool,
+    pub nofit: bool,
+    /// r_main.c view globals (R_SetupFrame / R_ExecuteSetViewSize).
+    pub viewangleoffset: i32,
+    pub centerx: i32,
+    pub centery: i32,
+    pub centerxfrac: i32,
+    pub centeryfrac: i32,
+    pub projection: i32,
+    pub framecount: i32,
+    pub viewx: i32,
+    pub viewy: i32,
+    pub viewz: i32,
+    pub viewangle: i32,
+    pub viewcos: i32,
+    pub viewsin: i32,
+    pub viewplayer: Option<u32>,
+    pub detailshift: i32,
+    pub clipangle: i32,
+    pub setblocks: i32,
+    pub setdetail: i32,
+    pub scaledviewwidth: i32,
+    pub viewangletox: Vec<i32>,
+    pub xtoviewangle: Vec<i32>,
+    /// `itemrespawnque[ITEMQUESIZE]` / `itemrespawntime[ITEMQUESIZE]` /
+    /// `iquehead` / `iquetail` (p_mobj.c): the dropped-item respawn queue.
+    pub itemrespawnque: Vec<[i32; 5]>,
+    pub itemrespawntime: Vec<i32>,
+    pub iquehead: i32,
+    pub iquetail: i32,
+    /// `respawnmonsters` (g_game.c; nightmare respawns).
+    pub respawnmonsters: bool,
+    /// `usedown` (p_user.c static): the use-button edge detector.
+    pub usedown: bool,
 }
 
 impl Engine {
@@ -372,10 +475,107 @@ impl Engine {
             sectors: Vec::new(),
             numsectors: 0,
             leveltime: 0,
+            level: None,
+            blocklinks: Vec::new(),
+            sector_thinglist: Vec::new(),
+            validcount: 1,
+            onground: false,
+            intercepts: Vec::new(),
+            intercept_p: 0,
+            trace: DivLine::default(),
+            earlyout: false,
+            opentop: 0,
+            openbottom: 0,
+            openrange: 0,
+            lowfloor: 0,
+            tmbbox: [0; 4],
+            tmthing: None,
+            tmflags: 0,
+            tmx: 0,
+            tmy: 0,
+            floatok: false,
+            tmfloorz: 0,
+            tmceilingz: 0,
+            tmdropoffz: 0,
+            ceilingline: None,
+            spechit: Vec::new(),
+            numspechit: 0,
+            leadx: 0,
+            leady: 0,
+            trailx: 0,
+            traily: 0,
+            bestslidefrac: 0,
+            secondslidefrac: 0,
+            bestslideline: None,
+            secondslideline: None,
+            slidemo: None,
+            tmxmove: 0,
+            tmymove: 0,
+            linetarget: None,
+            shootthing: None,
+            shootz: 0,
+            la_damage: 0,
+            attackrange: 0,
+            aimslope: 0,
+            topslope: 0,
+            bottomslope: 0,
+            usething: None,
+            bombspot: None,
+            bombsource: None,
+            bombdamage: 0,
+            crushchange: false,
+            nofit: false,
+            viewangleoffset: 0,
+            centerx: 0,
+            centery: 0,
+            centerxfrac: 0,
+            centeryfrac: 0,
+            projection: 0,
+            framecount: 0,
+            viewx: 0,
+            viewy: 0,
+            viewz: 0,
+            viewangle: 0,
+            viewcos: 0,
+            viewsin: 0,
+            viewplayer: None,
+            detailshift: 0,
+            clipangle: 0,
+            setblocks: 0,
+            setdetail: 0,
+            scaledviewwidth: 0,
+            viewangletox: Vec::new(),
+            xtoviewangle: Vec::new(),
+            itemrespawnque: Vec::new(),
+            itemrespawntime: Vec::new(),
+            iquehead: 0,
+            iquetail: 0,
+            respawnmonsters: false,
+            usedown: false,
         }
     }
 
     // ---- D_DoomMain (d_main.c:1163), title path ----
+
+    /// `P_SetupLevel`'s map-load + thing-spawn core (p_setup.c / p_mobj.c):
+    /// load `episode`/`map`, size the blockmap / sector-thinglist arrays, then
+    /// spawn every map thing. Returns the loaded [`Level`].
+    pub fn load_level(&mut self, episode: i32, map: i32, commercial: bool) {
+        let lvl = crate::p_setup::Level::load(&mut self.wads, episode, map, commercial);
+        // blocklinks: one i32 per blockmap cell, -1 = NULL.
+        let cells = (lvl.blockmap.width * lvl.blockmap.height) as usize;
+        self.blocklinks = vec![-1i32; cells];
+        // sector_thinglist: one i32 per sector, -1 = NULL.
+        self.sector_thinglist = vec![-1i32; lvl.sectors.len()];
+        self.gamemap = map;
+        self.level = Some(lvl);
+        // Spawn everything. p_spawn_map_thing derives the level from
+        // self.level, so keep it installed and iterate over a copy.
+        let things = self.level.as_ref().unwrap().things.clone();
+        for mt in &things {
+            self.p_spawn_map_thing(mt);
+        }
+    }
 
     /// The boot sequence, in the C's order. Every step that is silent at the
     /// title screen is a documented stub in `stubs.rs`.

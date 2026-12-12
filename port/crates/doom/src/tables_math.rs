@@ -8,6 +8,29 @@ pub const ANG90: u32 = 0x4000_0000;
 pub const ANG180: u32 = 0x8000_0000;
 pub const ANG270: u32 = 0xc000_0000;
 
+/// `ANGLETOFINESHIFT` (tables.h): angle bits to drop to index the fine tables.
+pub const ANGLETOFINESHIFT: i32 = 19;
+/// `FINEANGLES` / `FINEMASK` (tables.h).
+pub const FINEANGLES: i32 = 8192;
+pub const FINEMASK: i32 = FINEANGLES - 1;
+/// `ANG45` / `ANG1` / `ANG60` / `ANG5` (tables.h, p_user.c).
+pub const ANG45: u32 = 0x2000_0000;
+pub const ANG1: u32 = ANG45 / 45;
+pub const ANG60: u32 = ANG180 / 3;
+pub const ANG5: u32 = ANG90 / 18;
+
+/// `finesine[i]` (tables.c): `FINESINE[i]`, i in 0..FINEANGLES.
+#[inline]
+pub fn finesine(i: i32) -> i32 {
+    crate::tables::FINESINE[(i as usize) & (FINEMASK as usize)]
+}
+
+/// `finecosine[i]` (tables.c): `&finesine[FINEANGLES/4]`, i.e. `FINESINE[2048+i]`.
+#[inline]
+pub fn finecosine(i: i32) -> i32 {
+    crate::tables::FINESINE[(FINEANGLES / 4) as usize + (i as usize & (FINEMASK as usize))]
+}
+
 pub fn slope_div(num: u32, den: u32) -> u32 {
     if den < 512 {
         return SLOPERANGE;

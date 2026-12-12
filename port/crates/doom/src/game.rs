@@ -107,6 +107,18 @@ pub struct TicCmdSet {
     pub ingame: [bool; NET_MAXPLAYERS],
 }
 
+/// `pspdef_t` (p_pspr.h): one player psprite (weapon or flash).
+#[derive(Clone, Copy, Default)]
+pub struct PspDef {
+    /// `psp->state - states`, or None for NULL.
+    pub state: Option<u16>,
+    /// `psp->tics`.
+    pub tics: i32,
+    /// `psp->sx` / `psp->sy` (fixed).
+    pub sx: i32,
+    pub sy: i32,
+}
+
 /// The subset of `player_t` the harness's `state_hash` reads, plus the fields
 /// the tic loop needs (`cmd`). All zero at the title screen.
 /// (Not `Copy`: `message` is an owned String.)
@@ -130,11 +142,19 @@ pub struct Player {
     pub maxammo: [i32; NUMAMMO],
     pub cheats: i32,
     pub refire: i32,
+    /// `attackdown` (d_player.h): the attack-button edge latch.
+    pub attackdown: bool,
+    /// `attacker` (d_player.h): the mobj that last hurt this player.
+    pub attacker: Option<u32>,
+    /// `psprites[NUMPSPRITES]` (p_pspr.h).
+    pub psprites: [PspDef; crate::info::NUMPSPRITES],
     pub killcount: i32,
     pub itemcount: i32,
     pub secretcount: i32,
     pub damagecount: i32,
     pub bonuscount: i32,
+    /// `frags[MAXPLAYERS]` (d_player.h).
+    pub frags: [i32; MAXPLAYERS],
     pub extralight: i32,
     pub fixedcolormap: i32,
     /// `players[i].cmd` — filled from `netcmds[i]` each tic.

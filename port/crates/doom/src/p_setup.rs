@@ -220,6 +220,8 @@ pub struct Sector {
     pub tag: i16,
     /// `soundtraversed`: 0 = untraversed (P_ChangeSector bookkeeping).
     pub soundtraversed: i32,
+    /// `soundtarget`: the mobj whose noise woke this sector (P_NoiseAlert).
+    pub soundtarget: Option<u32>,
     /// `blockbox[4]`: the mapblock bounding box for height changes, filled by
     /// `P_GroupLines`.
     pub blockbox: [i32; 4],

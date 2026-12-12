@@ -114,6 +114,10 @@ impl Engine {
         } else {
             self.p_move_player(player);
         }
+        self.thinkers[mo as usize].flags &= !crate::info::MF_SHADOW;
+        if self.players[p].powers[info::PW_INVISIBILITY as usize] > 0 {
+            self.thinkers[mo as usize].flags |= crate::info::MF_SHADOW;
+        }
         self.p_calc_height(player);
         // P_PlayerInSpecialSector: task 1771 (no-op hook).
         if self.players[p].cmd.buttons & BT_USE != 0 && !self.usedown {
@@ -144,6 +148,7 @@ impl Engine {
         } else {
             self.players[p].fixedcolormap = 0;
         }
+        self.p_move_psprites(player);
     }
 
     /// `P_DeathThink` (p_user.c), movement-relevant subset.

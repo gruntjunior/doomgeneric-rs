@@ -71,6 +71,8 @@ pub struct Engine {
     pub gamestate: i32,
     pub gameaction: i32,
     pub gameskill: i32,
+    /// `fastparm` (g_game.c): the -fast cheat / skill default.
+    pub fastparm: bool,
     pub gameepisode: i32,
     pub gamemap: i32,
     pub paused: bool,
@@ -339,6 +341,36 @@ pub struct Engine {
     pub respawnmonsters: bool,
     /// `usedown` (p_user.c static): the use-button edge detector.
     pub usedown: bool,
+    // ---- p_sight.c / p_enemy.c / p_pspr.c globals (task 1770) ----
+    /// `sightzstart` (p_sight.c).
+    pub sightzstart: i32,
+    /// `strace` (p_sight.c's divline_t).
+    pub strace: DivLine,
+    /// `t2x` / `t2y` (p_sight.c).
+    pub t2x: i32,
+    pub t2y: i32,
+    /// `sightcounts[2]` (p_sight.c): rejected / traced sight checks.
+    pub sightcounts: [i32; 2],
+    /// `swingx` / `swingy` (p_pspr.c): the weapon-swing offsets.
+    pub swingx: i32,
+    pub swingy: i32,
+    /// `bulletslope` (p_pspr.c).
+    pub bulletslope: i32,
+    /// `soundtarget` (p_enemy.c): the mobj that made the noise.
+    pub soundtarget: Option<u32>,
+    /// `corpsehit` / `vileobj` / `viletryx` / `viletryy` (p_enemy.c).
+    pub corpsehit: Option<u32>,
+    pub vileobj: Option<u32>,
+    pub viletryx: i32,
+    pub viletryy: i32,
+    /// `lastlook` (p_enemy.c): the player-scan cursor.
+    pub lastlook: i32,
+    /// `braintargets[32]` / `numbraintargets` / `braintargeton` (p_enemy.c).
+    pub braintargets: Vec<u32>,
+    pub numbraintargets: i32,
+    pub braintargeton: i32,
+    /// `A_BrainSpit`'s static `easy` toggle.
+    pub brain_easy: bool,
 }
 
 impl Engine {
@@ -364,6 +396,7 @@ impl Engine {
             gamestate: GS_LEVEL,
             gameaction: GA_NOTHING,
             gameskill: 0,
+            fastparm: false,
             gameepisode: 0,
             gamemap: 0,
             paused: false,
@@ -552,6 +585,24 @@ impl Engine {
             iquetail: 0,
             respawnmonsters: false,
             usedown: false,
+            sightzstart: 0,
+            strace: DivLine::default(),
+            t2x: 0,
+            t2y: 0,
+            sightcounts: [0; 2],
+            swingx: 0,
+            swingy: 0,
+            bulletslope: 0,
+            soundtarget: None,
+            corpsehit: None,
+            vileobj: None,
+            viletryx: 0,
+            viletryy: 0,
+            lastlook: 0,
+            braintargets: Vec::new(),
+            numbraintargets: 0,
+            braintargeton: 0,
+            brain_easy: false,
         }
     }
 

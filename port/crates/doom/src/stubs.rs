@@ -245,6 +245,13 @@ pub const EXE_STRIKE: i32 = 12;
 /// `P_ZMovement` (`gameversion >= exe_ultimate`).
 pub const exe_ultimate: i32 = 12;
 
+/// `gameversion_t`'s `exe_chex`: `P_KillMobj` skips its weapon drop on chex.
+pub const exe_chex: i32 = EXE_CHEX;
+
+/// `G_ExitLevel` (g_game.c) — task 1771; the boss-death / brain-die paths call
+/// it and it is a no-op until the episode-exit specials land.
+pub fn g_exit_level() {}
+
 // d_iwad.h masks
 pub const IWAD_MASK_DOOM: i32 = (1 << MISSION_DOOM)
     | (1 << MISSION_DOOM2)

@@ -60,6 +60,8 @@ pub enum BlockPit {
     CheckLine,
     RadiusAttack,
     ChangeSector,
+    /// `PIT_VileCheck` (p_enemy.c): find a corpse the Arch-vile can raise.
+    VileCheck,
 }
 
 /// The `P_TraverseIntercepts` callbacks (C's `PTR_*` traversers).
@@ -412,6 +414,7 @@ impl Engine {
             BlockPit::CheckLine => self.pit_check_line(arg.line().unwrap()),
             BlockPit::RadiusAttack => self.pit_radius_attack(arg.thing().unwrap()),
             BlockPit::ChangeSector => self.pit_change_sector(arg.thing().unwrap()),
+            BlockPit::VileCheck => self.pit_vile_check(arg.thing().unwrap()),
         }
     }
 

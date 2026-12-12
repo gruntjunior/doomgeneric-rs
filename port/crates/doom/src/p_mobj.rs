@@ -49,9 +49,10 @@ pub const ONCEILINGZ: i32 = i32::MAX;
 pub const ITEMQUESIZE: i32 = 128;
 /// `MELEERANGE` (p_local.h).
 pub const MELEERANGE: i32 = 64 * FRACUNIT;
-/// `CF_NOMOMENTUM` / `CF_NOCLIP` (d_net.h).
+/// `CF_NOMOMENTUM` / `CF_NOCLIP` / `CF_GODMODE` (d_player.h:66).
 pub const CF_NOMOMENTUM: i32 = 32;
 pub const CF_NOCLIP: i32 = 8;
+pub const CF_GODMODE: i32 = 2;
 /// `MF_TRANSSHIFT` re-exported for the player colour shift.
 pub const MF_TRANSSHIFT: i32 = info::MF_TRANSSHIFT;
 
@@ -80,9 +81,7 @@ impl Engine {
         }
     }
 
-    /// `state_t.action` dispatch hook. The action bodies (weapons / monsters)
-    /// are task 1770; for the movement core they are no-ops.
-    pub fn p_do_action(&mut self, _mobj: u32, _action: Action) {}
+    /// `state_t.action` dispatch lives in `p_enemy.rs` (task 1770).
 
     /// `P_SpawnMobj` (p_mobj.c): allocate and initialise a thing of `type`.
     /// Returns its slot index in [`Engine::thinkers`].
@@ -694,6 +693,7 @@ impl Engine {
         self.players[pidx].extralight = 0;
         self.players[pidx].fixedcolormap = 0;
         self.players[pidx].viewheight = VIEWHEIGHT;
+        self.p_setup_psprites(pidx as u32);
         Some(mobj)
     }
 

@@ -2583,3 +2583,190 @@ pub const sfx_skeact: i32 = 105;
 pub const sfx_skesit: i32 = 106;
 pub const sfx_skeatk: i32 = 107;
 pub const sfx_radio: i32 = 108;
+
+// ---- d_items.h / p_local.h / d_player.h tables and constants ----
+
+/// `spritenum_t` values used by `P_TouchSpecialThing`'s switch (info.h).
+pub const SPR_ARM1: i32 = 55;
+pub const SPR_ARM2: i32 = 56;
+pub const SPR_BON1: i32 = 60;
+pub const SPR_BON2: i32 = 61;
+pub const SPR_BKEY: i32 = 62;
+pub const SPR_RKEY: i32 = 63;
+pub const SPR_YKEY: i32 = 64;
+pub const SPR_BSKU: i32 = 65;
+pub const SPR_RSKU: i32 = 66;
+pub const SPR_YSKU: i32 = 67;
+pub const SPR_STIM: i32 = 68;
+pub const SPR_MEDI: i32 = 69;
+pub const SPR_SOUL: i32 = 70;
+pub const SPR_PINV: i32 = 71;
+pub const SPR_PSTR: i32 = 72;
+pub const SPR_PINS: i32 = 73;
+pub const SPR_MEGA: i32 = 74;
+pub const SPR_SUIT: i32 = 75;
+pub const SPR_PMAP: i32 = 76;
+pub const SPR_PVIS: i32 = 77;
+pub const SPR_CLIP: i32 = 78;
+pub const SPR_AMMO: i32 = 79;
+pub const SPR_ROCK: i32 = 80;
+pub const SPR_BROK: i32 = 81;
+pub const SPR_CELL: i32 = 82;
+pub const SPR_CELP: i32 = 83;
+pub const SPR_SHEL: i32 = 84;
+pub const SPR_SBOX: i32 = 85;
+pub const SPR_BPAK: i32 = 86;
+pub const SPR_BFUG: i32 = 87;
+pub const SPR_MGUN: i32 = 88;
+pub const SPR_CSAW: i32 = 89;
+pub const SPR_LAUN: i32 = 90;
+pub const SPR_PLAS: i32 = 91;
+pub const SPR_SHOT: i32 = 92;
+pub const SPR_SGN2: i32 = 93;
+
+/// `ammotype_t` (doomdef.h:128). Note `am_noammo` sits **after** `NUMAMMO`.
+pub const AM_CLIP: i32 = 0;
+pub const AM_SHELL: i32 = 1;
+pub const AM_CELL: i32 = 2;
+pub const AM_MISL: i32 = 3;
+pub const AM_NOAMMO: i32 = 4;
+/// `NUMAMMO` (doomdef.h:128).
+pub const NUMAMMO: i32 = 4;
+
+/// `weaponenum_t` (d_player.h), in [`WEAPONINFO`] order.
+pub const WP_FIST: i32 = 0;
+pub const WP_PISTOL: i32 = 1;
+pub const WP_SHOTGUN: i32 = 2;
+pub const WP_CHAINGUN: i32 = 3;
+pub const WP_MISSILE: i32 = 4;
+pub const WP_PLASMA: i32 = 5;
+pub const WP_BFG: i32 = 6;
+pub const WP_CHAINSAW: i32 = 7;
+pub const WP_SUPERSHOTGUN: i32 = 8;
+/// `wp_nochange` (doomdef.h:121): sits after `NUMWEAPONS`, meaning "no
+/// pending weapon change".
+pub const WP_NOCHANGE: i32 = 9;
+
+/// `powertype_t` (doomdef.h:140).
+pub const PW_INVULNERABILITY: i32 = 0;
+pub const PW_STRENGTH: i32 = 1;
+pub const PW_INVISIBILITY: i32 = 2;
+pub const PW_IRONFEET: i32 = 3;
+pub const PW_ALLMAP: i32 = 4;
+pub const PW_INFRARED: i32 = 5;
+
+/// Power-up durations in tics (doomdef.h:161), TICRATE = 35.
+pub const INVULNTICS: i32 = 30 * 35;
+pub const INVISTICS: i32 = 60 * 35;
+pub const INFRATICS: i32 = 120 * 35;
+pub const IRONTICS: i32 = 60 * 35;
+
+/// `psprnum_t` (p_pspr.h).
+pub const PS_WEAPON: usize = 0;
+pub const PS_FLASH: usize = 1;
+pub const NUMPSPRITES: usize = 2;
+
+/// `FF_FULLBRIGHT` / `FF_FRAMEMASK` (r_defs.h), for psprite rendering.
+pub const FF_FULLBRIGHT: i32 = 0x8000;
+pub const FF_FRAMEMASK: i32 = 0x7fff;
+
+/// `MAXHEALTH` (p_local.h).
+pub const MAXHEALTH: i32 = 100;
+/// `BONUSADD` (p_inter.c).
+pub const BONUSADD: i32 = 6;
+/// `MISSILERANGE` (p_local.h).
+pub const MISSILERANGE: i32 = 32 * 64 * 65536;
+/// `BASETHRESHOLD` (p_local.h).
+pub const BASETHRESHOLD: i32 = 100;
+
+/// One entry of `weaponinfo[NUMWEAPONS]` (d_items.c).
+#[derive(Clone, Copy, Debug)]
+pub struct WeaponInfo {
+    pub ammo: i32,
+    pub upstate: u16,
+    pub downstate: u16,
+    pub readystate: u16,
+    pub atkstate: u16,
+    pub flashstate: u16,
+}
+
+/// `weaponinfo[NUMWEAPONS]` (d_items.c), indexed by [`WP_*`].
+pub const WEAPONINFO: [WeaponInfo; 9] = [
+    WeaponInfo {
+        ammo: AM_NOAMMO,
+        upstate: S_PUNCHUP,
+        downstate: S_PUNCHDOWN,
+        readystate: S_PUNCH,
+        atkstate: S_PUNCH1,
+        flashstate: S_NULL,
+    },
+    WeaponInfo {
+        ammo: AM_CLIP,
+        upstate: S_PISTOLUP,
+        downstate: S_PISTOLDOWN,
+        readystate: S_PISTOL,
+        atkstate: S_PISTOL1,
+        flashstate: S_PISTOLFLASH,
+    },
+    WeaponInfo {
+        ammo: AM_SHELL,
+        upstate: S_SGUNUP,
+        downstate: S_SGUNDOWN,
+        readystate: S_SGUN,
+        atkstate: S_SGUN1,
+        flashstate: S_SGUNFLASH1,
+    },
+    WeaponInfo {
+        ammo: AM_CLIP,
+        upstate: S_CHAINUP,
+        downstate: S_CHAINDOWN,
+        readystate: S_CHAIN,
+        atkstate: S_CHAIN1,
+        flashstate: S_CHAINFLASH1,
+    },
+    WeaponInfo {
+        ammo: AM_MISL,
+        upstate: S_MISSILEUP,
+        downstate: S_MISSILEDOWN,
+        readystate: S_MISSILE,
+        atkstate: S_MISSILE1,
+        flashstate: S_MISSILEFLASH1,
+    },
+    WeaponInfo {
+        ammo: AM_CELL,
+        upstate: S_PLASMAUP,
+        downstate: S_PLASMADOWN,
+        readystate: S_PLASMA,
+        atkstate: S_PLASMA1,
+        flashstate: S_PLASMAFLASH1,
+    },
+    WeaponInfo {
+        ammo: AM_CELL,
+        upstate: S_BFGUP,
+        downstate: S_BFGDOWN,
+        readystate: S_BFG,
+        atkstate: S_BFG1,
+        flashstate: S_BFGFLASH1,
+    },
+    WeaponInfo {
+        ammo: AM_NOAMMO,
+        upstate: S_SAWUP,
+        downstate: S_SAWDOWN,
+        readystate: S_SAW,
+        atkstate: S_SAW1,
+        flashstate: S_NULL,
+    },
+    WeaponInfo {
+        ammo: AM_SHELL,
+        upstate: S_DSGUNUP,
+        downstate: S_DSGUNDOWN,
+        readystate: S_DSGUN,
+        atkstate: S_DSGUN1,
+        flashstate: S_DSGUNFLASH1,
+    },
+];
+
+/// `maxammo[NUMAMMO]` (p_inter.c).
+pub const MAXAMMO: [i32; 4] = [200, 50, 300, 50];
+/// `clipammo[NUMAMMO]` (p_inter.c).
+pub const CLIPAMMO: [i32; 4] = [10, 4, 20, 1];

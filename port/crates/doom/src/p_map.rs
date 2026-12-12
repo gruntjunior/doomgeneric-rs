@@ -24,6 +24,8 @@ use crate::tables_math::{
 pub const ML_BLOCKING: i16 = 1;
 pub const ML_BLOCKMONSTERS: i16 = 2;
 pub const ML_TWOSIDED: i16 = 4;
+/// `ML_SOUNDBLOCK` (doomdef.h): sound does not cross this line.
+pub const ML_SOUNDBLOCK: i16 = 8;
 
 /// `USERANGE` (p_local.h).
 pub const USERANGE: i32 = 64 * FRACUNIT;
@@ -36,25 +38,16 @@ pub const SKYFLATNUM: i16 = 0;
 impl Engine {
     // ---- specials (task 1771): no-op hooks ----
 
-    /// `P_DamageMobj` (p_inter.c) — task 1771.
-    pub fn p_damage_mobj(&mut self, _target: u32, _source: Option<u32>, _tracer: Option<u32>, _damage: i32) {}
-
-    /// `P_TouchSpecialThing` (p_inter.c) — task 1771.
-    pub fn p_touch_special_thing(&mut self, _toucher: u32, _special: u32) {}
-
     /// `P_CrossSpecialLine` (p_special.c) — task 1771.
     pub fn p_cross_special_line(&mut self, _line: usize, _side: i32, _thing: u32) {}
 
     /// `P_UseSpecialLine` (p_special.c) — task 1771.
-    pub fn p_use_special_line(&mut self, _thing: u32, _line: usize, _side: i32) {}
+    pub fn p_use_special_line(&mut self, _thing: u32, _line: usize, _side: i32) -> bool {
+        false
+    }
 
     /// `P_ShootSpecialLine` (p_special.c) — task 1771.
     pub fn p_shoot_special_line(&mut self, _thing: u32, _line: usize) {}
-
-    /// `P_CheckSight` (p_sight.c) — task 1771. Conservative: always visible.
-    pub fn p_check_sight(&mut self, _t1: u32, _t2: u32) -> bool {
-        true
-    }
 
     // ---- P_CheckPosition / P_TryMove ----
 
